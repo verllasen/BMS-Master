@@ -10,6 +10,9 @@ jobs:
     name: Build debug APK
     runs-on: ubuntu-22.04
     timeout-minutes: 120
+    env:
+      # Gradle 8.x / Android Gradle Plugin require JDK 17, but ubuntu-22.04 defaults to 11.
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
 
     steps:
       - name: Checkout repository
@@ -65,21 +68,27 @@ jobs:
       - name: Build with Buildozer
         run: |
           set -o pipefail
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           buildozer android debug 2>&1 | tee buildozer.log
 
       - name: Expose buildozer log tail
         if: always()
         continue-on-error: true
         run: |
-          enc() { sed -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
-          for f in buildozer.log buildozer-warmup.log; do
-            if [ -f "$f" ]; then
-              MSG=$(grep -n -i -E "traceback|error|exception|command failed|no such file|not found|abort|killed|critical|denied|aidl|build-tools|sdkmanager" "$f" | tail -n 25 | enc)
-              echo "::error title=$f-errors::$MSG"
-              MSG2=$(tail -n 20 "$f" | enc)
-              echo "::error title=$f-tail::$MSG2"
+          enc() { sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+          if [ -f buildozer.log ]; then
+            N=$(grep -n "FAILURE: Build failed" buildozer.log | tail -n1 | cut -d: -f1)
+            echo "FAILURE line: [$N]"
+            if [ -n "$N" ]; then
+              START=$(( N > 80 ? N - 80 : 1 ))
+              MSG=$(sed -n "${START},$((N+30))p" buildozer.log | enc)
+              echo "::error title=gradle-failure::$MSG"
+            else
+              MSG=$(grep -n -i -E "error|exception|failed|no such file|not found|abort|killed|denied" buildozer.log | tail -n 30 | enc)
+              echo "::error title=buildozer-errors::$MSG"
             fi
-          done
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
