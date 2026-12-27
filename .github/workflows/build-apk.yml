@@ -47,21 +47,17 @@ jobs:
           set -o pipefail
           buildozer android debug 2>&1 | tee buildozer.log
 
-      - name: Publish buildozer log to summary
+      - name: Expose buildozer log tail
         if: always()
         run: |
-          {
-            echo "### Buildozer log (tail 200)"
-            echo '```'
-            tail -n 200 buildozer.log 2>/dev/null || true
-            echo '```'
-            for f in $(find ~/.buildozer -name 'build.log' 2>/dev/null); do
-              echo "### $f (tail 150)"
-              echo '```'
-              tail -n 150 "$f" || true
-              echo '```'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f buildozer.log ]; then
+            MSG=$(tail -n 80 buildozer.log | sed 's/%/%25/g; s/\r//g' | awk '{printf "%s%0A", $0}')
+            echo "::error title=buildozer-tail::$MSG"
+          fi
+          for f in $(find ~/.buildozer -name 'build.log' 2>/dev/null); do
+            MSG=$(tail -n 60 "$f" | sed 's/%/%25/g; s/\r//g' | awk '{printf "%s%0A", $0}')
+            echo "::error title=log:$(basename $(dirname $f))::$MSG"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
