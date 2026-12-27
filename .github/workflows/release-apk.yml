@@ -1,0 +1,37 @@
+name: Publish APK Release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/release-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifact from the latest build run
+        uses: actions/download-artifact@v4
+        with:
+          name: smartbms-debug-apk
+          run-id: 52118881122
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: apk
+
+      - name: Show downloaded files
+        run: ls -la apk
+
+      - name: Publish release with the APK attached
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Smart BMS v1.0.0
+          body: |
+            Debug APK собрано автоматически (arm64-v8a).
+            Установка: скопируйте .apk на телефон и откройте (разрешите установку из неизвестных источников).
+          files: apk/*.apk
