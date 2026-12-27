@@ -42,6 +42,19 @@ jobs:
           restore-keys: |
             buildozer-global-
 
+      - name: Warm SDK and install stable build-tools
+        run: |
+          set -o pipefail
+          # Workaround for buildozer 1.6.0 bug (kivy/buildozer#2067): on a fresh SDK it
+          # requests the non-existent id "build-tools;38.0.0rc1", installs nothing and
+          # aborts with "Aidl not found". The first run fetches the SDK (and fails there),
+          # then we install a stable build-tools so the real build can proceed.
+          buildozer android debug 2>&1 | tee buildozer-warmup.log || true
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMGR=$(find "$SDK" -type f -name sdkmanager -path '*/bin/*' 2>/dev/null | head -n1)
+          echo "Using sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --sdk_root="$SDK" "build-tools;37.0.0" "platform-tools" "platforms;android-34"
+
       - name: Build with Buildozer
         run: |
           set -o pipefail
