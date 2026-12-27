@@ -51,11 +51,13 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          for f in buildozer.log $(find ~/.buildozer -name 'build.log' 2>/dev/null); do
-            [ -f "$f" ] || continue
-            MSG=$(tail -n 70 "$f" | sed -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')
-            echo "::error title=$(basename "$f")::$MSG"
-          done
+          enc() { sed -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+          if [ -f buildozer.log ]; then
+            MSG=$(grep -n -i -E "traceback|error|exception|command failed|no such file|not found|abort|killed|critical|denied" buildozer.log | tail -n 40 | enc)
+            echo "::error title=buildozer-errors::$MSG"
+            MSG2=$(tail -n 30 buildozer.log | enc)
+            echo "::error title=buildozer-tail::$MSG2"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
