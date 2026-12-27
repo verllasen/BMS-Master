@@ -44,16 +44,23 @@ jobs:
 
       - name: Warm SDK and install stable build-tools
         run: |
-          set -o pipefail
           # Workaround for buildozer 1.6.0 bug (kivy/buildozer#2067): on a fresh SDK it
           # requests the non-existent id "build-tools;38.0.0rc1", installs nothing and
           # aborts with "Aidl not found". The first run fetches the SDK (and fails there),
           # then we install a stable build-tools so the real build can proceed.
+          # NOTE: no `set -o pipefail` here - `yes | sdkmanager` kills `yes` with SIGPIPE.
           buildozer android debug 2>&1 | tee buildozer-warmup.log || true
           SDK="$HOME/.buildozer/android/platform/android-sdk"
-          SDKMGR=$(find "$SDK" -type f -name sdkmanager -path '*/bin/*' 2>/dev/null | head -n1)
-          echo "Using sdkmanager: $SDKMGR"
-          yes | "$SDKMGR" --sdk_root="$SDK" "build-tools;37.0.0" "platform-tools" "platforms;android-34"
+          echo "== sdkmanager candidates =="
+          find "$SDK" -type f -name sdkmanager 2>/dev/null || true
+          SDKMGR="$(find "$SDK" -type f -name sdkmanager 2>/dev/null | sort | tail -n1)"
+          echo "Using sdkmanager: [$SDKMGR]"
+          if [ -n "$SDKMGR" ]; then
+            ( yes | "$SDKMGR" --sdk_root="$SDK" "build-tools;37.0.0" "platform-tools" "platforms;android-34" ) || true
+          fi
+          echo "== installed build-tools =="
+          ls -la "$SDK/build-tools" 2>/dev/null || true
+          test -d "$SDK/build-tools/37.0.0"
 
       - name: Build with Buildozer
         run: |
@@ -65,12 +72,14 @@ jobs:
         continue-on-error: true
         run: |
           enc() { sed -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
-          if [ -f buildozer.log ]; then
-            MSG=$(grep -n -i -E "traceback|error|exception|command failed|no such file|not found|abort|killed|critical|denied" buildozer.log | tail -n 40 | enc)
-            echo "::error title=buildozer-errors::$MSG"
-            MSG2=$(tail -n 30 buildozer.log | enc)
-            echo "::error title=buildozer-tail::$MSG2"
-          fi
+          for f in buildozer.log buildozer-warmup.log; do
+            if [ -f "$f" ]; then
+              MSG=$(grep -n -i -E "traceback|error|exception|command failed|no such file|not found|abort|killed|critical|denied|aidl|build-tools|sdkmanager" "$f" | tail -n 25 | enc)
+              echo "::error title=$f-errors::$MSG"
+              MSG2=$(tail -n 20 "$f" | enc)
+              echo "::error title=$f-tail::$MSG2"
+            fi
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
