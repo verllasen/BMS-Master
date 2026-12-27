@@ -49,14 +49,12 @@ jobs:
 
       - name: Expose buildozer log tail
         if: always()
+        continue-on-error: true
         run: |
-          if [ -f buildozer.log ]; then
-            MSG=$(tail -n 80 buildozer.log | sed 's/%/%25/g; s/\r//g' | awk '{printf "%s%0A", $0}')
-            echo "::error title=buildozer-tail::$MSG"
-          fi
-          for f in $(find ~/.buildozer -name 'build.log' 2>/dev/null); do
-            MSG=$(tail -n 60 "$f" | sed 's/%/%25/g; s/\r//g' | awk '{printf "%s%0A", $0}')
-            echo "::error title=log:$(basename $(dirname $f))::$MSG"
+          for f in buildozer.log $(find ~/.buildozer -name 'build.log' 2>/dev/null); do
+            [ -f "$f" ] || continue
+            MSG=$(tail -n 70 "$f" | sed -e 's/\r//g' -e 's/%/%25/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')
+            echo "::error title=$(basename "$f")::$MSG"
           done
 
       - name: Upload APK artifact
